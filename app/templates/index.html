@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sentiment-Aware Chatbot</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        .message-container {
+            height: 70vh;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+        .typing-indicator {
+            display: inline-block;
+            padding: 10px 15px;
+            border-radius: 20px;
+            background-color: #f3f4f6;
+        }
+        .typing-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #9ca3af;
+            margin: 0 2px;
+            opacity: 0.4;
+            animation: typingAnimation 1.4s infinite ease-in-out;
+        }
+        .typing-dot:nth-child(1) { animation-delay: 0s; }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+        
+        @keyframes typingAnimation {
+            0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+            30% { transform: translateY(-5px); opacity: 1; }
+        }
+        
+        .sentiment-positive { border-left: 4px solid #10b981; }
+        .sentiment-negative { border-left: 4px solid #ef4444; }
+        .sentiment-neutral { border-left: 4px solid #3b82f6; }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto max-w-4xl p-4">
+        <header class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h1 class="text-3xl font-bold text-gray-800">Sentiment-Aware Chatbot</h1>
+            <p class="text-gray-600">A chatbot that understands and responds to your emotions</p>
+        </header>
+        
+        <div class="bg-white rounded-lg shadow-md overflow-hidden">
+            <!-- Chat messages container -->
+            <div id="chat-messages" class="message-container p-4 space-y-4">
+                <!-- Messages will be inserted here -->
+                <div id="welcome-message" class="bg-blue-50 p-4 rounded-lg">
+                    <p class="text-blue-800">👋 Hello! I'm your sentiment-aware chatbot. I can understand how you're feeling and respond accordingly. How can I help you today?</p>
+                </div>
+            </div>
+            
+            <!-- Typing indicator (initially hidden) -->
+            <div id="typing-indicator" class="p-4 hidden">
+                <div class="typing-indicator">
+                    <span class="typing-dot"></span>
+                    <span class="typing-dot"></span>
+                    <span class="typing-dot"></span>
+                </div>
+            </div>
+            
+            <!-- Input area -->
+            <div class="border-t border-gray-200 p-4 bg-gray-50">
+                <form id="chat-form" class="flex space-x-2">
+                    <input 
+                        type="text" 
+                        id="user-input" 
+                        placeholder="Type your message here..." 
+                        class="flex-1 px-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        autocomplete="off"
+                        required
+                    >
+                    <button 
+                        type="submit" 
+                        class="bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-full transition duration-200 flex items-center"
+                    >
+                        <span>Send</span>
+                        <i class="fas fa-paper-plane ml-2"></i>
+                    </button>
+                </form>
+                
+                <!-- Suggested responses -->
+                <div id="suggested-responses" class="mt-3 flex flex-wrap gap-2">
+                    <!-- Suggested responses will be inserted here -->
+                </div>
+            </div>
+        </div>
+        
+        <!-- Conversation info (hidden by default) -->
+        <div id="conversation-info" class="mt-4 p-4 bg-white rounded-lg shadow-md text-sm text-gray-600 hidden">
+            <div class="flex justify-between items-center">
+                <div>
+                    <span class="font-medium">Conversation ID:</span>
+                    <span id="conversation-id" class="font-mono">-</span>
+                </div>
+                <button id="copy-id" class="text-blue-500 hover:text-blue-700">
+                    <i class="far fa-copy"></i> Copy
+                </button>
+            </div>
+            <div class="mt-2">
+                <span class="font-medium">Sentiment:</span>
+                <span id="sentiment-display">-</span>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // DOM Elements
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const chatMessages = document.getElementById('chat-messages');
+        const typingIndicator = document.getElementById('typing-indicator');
+        const suggestedResponses = document.getElementById('suggested-responses');
+        const conversationInfo = document.getElementById('conversation-info');
+        const conversationId = document.getElementById('conversation-id');
+        const sentimentDisplay = document.getElementById('sentiment-display');
+        const copyButton = document.getElementById('copy-id');
+        
+        // State
+        let currentConversationId = null;
+        let isTyping = false;
+        
+        // Initialize the app
+        document.addEventListener('DOMContentLoaded', () => {
+            // Load any existing conversation ID from localStorage
+            const savedConversationId = localStorage.getItem('conversationId');
+            if (savedConversationId) {
+                currentConversationId = savedConversationId;
+                updateConversationInfo(savedConversationId);
+            }
+            
+            // Set focus to input
+            userInput.focus();
+        });
+        
+        // Handle form submission
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const message = userInput.value.trim();
+            if (!message) return;
+            
+            // Add user message to chat
+            addMessage('user', message);
+            userInput.value = '';
+            
+            // Show typing indicator
+            showTypingIndicator();
+            
+            try {
+                // Send message to backend
+                const response = await sendMessage(message);
+                
+                // Hide typing indicator
+                hideTypingIndicator();
+                
+                // Add bot response to chat
+                if (response.response) {
+                    addMessage('bot', response.response, response.sentiment);
+                    
+                    // Update conversation info
+                    if (response.conversation_id) {
+                        currentConversationId = response.conversation_id;
+                        localStorage.setItem('conversationId', currentConversationId);
+                        updateConversationInfo(currentConversationId, response.sentiment);
+                    }
+                    
+                    // Show suggested responses if any
+                    if (response.suggested_responses && response.suggested_responses.length > 0) {
+                        showSuggestedResponses(response.suggested_responses);
+                    } else {
+                        clearSuggestedResponses();
+                    }
+                    
+                    // Handle escalation if needed
+                    if (response.escalation && response.escalation.required) {
+                        showEscalationNotice();
+                    }
+                }
+                
+            } catch (error) {
+                console.error('Error sending message:', error);
+                hideTypingIndicator();
+                addMessage('bot', 'Sorry, I encountered an error. Please try again.');
+            }
+        });
+        
+        // Copy conversation ID to clipboard
+        copyButton.addEventListener('click', () => {
+            if (!currentConversationId) return;
+            
+            navigator.clipboard.writeText(currentConversationId).then(() => {
+                const originalText = copyButton.innerHTML;
+                copyButton.innerHTML = '<i class="fas fa-check"></i> Copied!';
+                setTimeout(() => {
+                    copyButton.innerHTML = originalText;
+                }, 2000);
+            });
+        });
+        
+        // Add a message to the chat
+        function addMessage(sender, text, sentiment = null) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex ${sender === 'user' ? 'justify-end' : 'justify-start'}`;
+            
+            let sentimentClass = '';
+            if (sentiment) {
+                if (sentiment.label === 'positive') sentimentClass = 'sentiment-positive';
+                else if (sentiment.label === 'negative') sentimentClass = 'sentiment-negative';
+                else sentimentClass = 'sentiment-neutral';
+            }
+            
+            messageDiv.innerHTML = `
+                <div class="max-w-xs md:max-w-md lg:max-w-lg xl:max-w-xl rounded-lg p-3 ${sender === 'user' ? 'bg-blue-500 text-white' : 'bg-gray-100 text-gray-800'} ${sentimentClass}">
+                    <p class="break-words">${escapeHtml(text)}</p>
+                    ${sentiment ? `
+                        <div class="text-xs mt-1 ${sender === 'user' ? 'text-blue-100' : 'text-gray-500'}">
+                            Sentiment: ${sentiment.label} (${(sentiment.compound * 100).toFixed(0)}%)
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+            
+            chatMessages.appendChild(messageDiv);
+            scrollToBottom();
+        }
+        
+        // Show typing indicator
+        function showTypingIndicator() {
+            isTyping = true;
+            typingIndicator.classList.remove('hidden');
+            scrollToBottom();
+        }
+        
+        // Hide typing indicator
+        function hideTypingIndicator() {
+            isTyping = false;
+            typingIndicator.classList.add('hidden');
+        }
+        
+        // Show suggested responses
+        function showSuggestedResponses(suggestions) {
+            clearSuggestedResponses();
+            
+            suggestions.forEach(suggestion => {
+                const button = document.createElement('button');
+                button.className = 'px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-full text-sm transition duration-200';
+                button.textContent = suggestion;
+                button.addEventListener('click', () => {
+                    userInput.value = suggestion;
+                    chatForm.dispatchEvent(new Event('submit'));
+                });
+                suggestedResponses.appendChild(button);
+            });
+        }
+        
+        // Clear suggested responses
+        function clearSuggestedResponses() {
+            suggestedResponses.innerHTML = '';
+        }
+        
+        // Show escalation notice
+        function showEscalationNotice() {
+            const notice = document.createElement('div');
+            notice.className = 'mt-4 p-3 bg-yellow-50 border-l-4 border-yellow-400 text-yellow-700';
+            notice.innerHTML = `
+                <p class="font-medium"><i class="fas fa-exclamation-triangle mr-2"></i> Transferring to a human agent</p>
+                <p class="text-sm mt-1">Please hold while we connect you with a customer service representative.</p>
+            `;
+            chatMessages.appendChild(notice);
+            scrollToBottom();
+        }
+        
+        // Update conversation info
+        function updateConversationInfo(convId, sentiment = null) {
+            conversationId.textContent = convId;
+            
+            if (sentiment) {
+                let sentimentText = '';
+                let sentimentClass = '';
+                
+                if (sentiment.label === 'positive') {
+                    sentimentText = '😊 Positive';
+                    sentimentClass = 'text-green-600';
+                } else if (sentiment.label === 'negative') {
+                    sentimentText = '😟 Negative';
+                    sentimentClass = 'text-red-600';
+                } else {
+                    sentimentText = '😐 Neutral';
+                    sentimentClass = 'text-blue-600';
+                }
+                
+                sentimentDisplay.innerHTML = `
+                    <span class="font-medium ${sentimentClass}">${sentimentText}</span>
+                    <span class="text-gray-500">(${(sentiment.compound * 100).toFixed(0)}%)</span>
+                `;
+            }
+            
+            conversationInfo.classList.remove('hidden');
+        }
+        
+        // Scroll to bottom of chat
+        function scrollToBottom() {
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+        
+        // Escape HTML to prevent XSS
+        function escapeHtml(unsafe) {
+            return unsafe
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+        
+        // Send message to backend
+        async function sendMessage(message) {
+            const response = await fetch('/api/chat', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    message: message,
+                    conversation_id: currentConversationId,
+                    // Add any additional data needed by your API
+                }),
+            });
+            
+            if (!response.ok) {
+                throw new Error('Failed to send message');
+            }
+            
+            return await response.json();
+        }
+    </script>
+</body>
+</html>

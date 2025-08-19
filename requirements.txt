@@ -1,0 +1,13 @@
+# Web Framework
+flask==2.3.3
+flask-cors==4.0.0
+
+# Sentiment Analysis
+textblob==0.17.1
+nltk==3.8.1
+vaderSentiment==3.3.2
+
+# Utilities
+python-dotenv>=0.19.0
+emoji==2.8.0
+tqdm==4.66.1  # For progress bars in batch processing
